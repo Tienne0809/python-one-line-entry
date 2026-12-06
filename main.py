@@ -8,6 +8,11 @@ single expression, no loop, no import, no library.
 
 Deterministic: no input, no network, no randomness. The program's whole job
 is to emit the line below, exactly, and refuse to emit anything invalid.
+
+The line is assembled from named fragments so each piece of the one-liner
+can be read on its own: the join opener, the block glyphs, the scaling
+expression, the data loop, and the trailing comment. Joining the fragments
+in order reproduces the entry line byte for byte.
 """
 
 import os
@@ -15,26 +20,56 @@ import sys
 
 MAX_CHARS = 500  # gate: entry.txt must be 1-500 characters of UTF-8 text
 
-ENTRY_LINE = (
-    "print(''.join(' ▁▂▃▄▅▆▇█'[min(8,int((v-min(d))/(max(d)-min(d) or 1)*8))] "
-    "for d in [list(map(float,open(0).read().split()))] for v in d))  "
-    "# sparkline: pipe numbers in, get a chart out"
+# --- Fragments of the entry line, in emission order -----------------------
+
+FRAGMENT_OPEN = "print(''.join('"
+BLOCK_GLYPHS = " ▁▂▃▄▅▆▇█"
+FRAGMENT_SCALE = "'[min(8,int((v-min(d))/(max(d)-min(d) or 1)*8))] "
+FRAGMENT_LOOP = "for d in [list(map(float,open(0).read().split()))] for v in d))  "
+FRAGMENT_COMMENT = "# sparkline: pipe numbers in, get a chart out"
+
+FRAGMENTS = (
+    FRAGMENT_OPEN,
+    BLOCK_GLYPHS,
+    FRAGMENT_SCALE,
+    FRAGMENT_LOOP,
+    FRAGMENT_COMMENT,
 )
+
+
+def build_entry_line() -> str:
+    """Assemble the entry line from its fragments."""
+    return "".join(FRAGMENTS)
+
+
+ENTRY_LINE = build_entry_line()
 # 183 chars: short on purpose — an exact rate tie goes to the smaller text.
 
 
-def main() -> int:
-    text = ENTRY_LINE.strip()
+def validate_entry(text: str) -> str | None:
+    """Return an error message if text is not a valid entry, else None."""
     if not (1 <= len(text) <= MAX_CHARS):
-        print(f"entry length {len(text)} is outside 1-500", file=sys.stderr)
-        return 1
+        return f"entry length {len(text)} is outside 1-500"
     if "\n" in text or "\r" in text:
-        print("entry must be a single line", file=sys.stderr)
-        return 1
+        return "entry must be a single line"
+    return None
+
+
+def emit_entry(text: str) -> None:
+    """Write text to entry.txt under the configured output directory."""
     out_dir = os.environ.get("OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "entry.txt"), "w", encoding="utf-8", newline="") as f:
         f.write(text)
+
+
+def main() -> int:
+    text = build_entry_line().strip()
+    error = validate_entry(text)
+    if error is not None:
+        print(error, file=sys.stderr)
+        return 1
+    emit_entry(text)
     return 0
 
 
